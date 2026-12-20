@@ -85,13 +85,13 @@ func validateFurnitureRow(th *theme.Theme, line theme.Line, available docx.Twips
 		line.Repeat != "" || line.Numbering != "" || line.OmitIfEmpty != nil || line.PageBreak || line.SectionBreak || len(line.Tabs) != 0 {
 		return fmt.Errorf("only if_nonempty can accompany columns; put paragraph settings in column lines")
 	}
-	var total docx.Twips
+	var total int64
 	for i, column := range line.Columns {
 		width, padding := column.Width.Twips(0), column.PaddingLeft.Twips(0)
 		if width <= 0 || padding < 0 || padding >= width || len(column.Lines) == 0 {
 			return fmt.Errorf("column %d needs a positive width, smaller nonnegative padding_left, and at least one line", i+1)
 		}
-		total += width
+		total += int64(width)
 		for j, l := range column.Lines {
 			where := fmt.Sprintf("column %d line %d", i+1, j+1)
 			if l.Columns != nil || l.Repeat != "" || l.Numbering != "" || l.SectionBreak || l.PageBreak || l.Frame != nil || l.Image != nil || len(l.Tabs) != 0 {
@@ -111,7 +111,7 @@ func validateFurnitureRow(th *theme.Theme, line theme.Line, available docx.Twips
 		}
 	}
 	// Allow the rounding of the independently converted column widths.
-	if total > available+docx.Twips(len(line.Columns)-1) {
+	if total > int64(available)+int64(len(line.Columns)-1) {
 		return fmt.Errorf("columns are wider than the available section text width")
 	}
 	return nil
