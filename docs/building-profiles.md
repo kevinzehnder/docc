@@ -165,7 +165,7 @@ Order of work inside the YAML:
    | Mapped | Pattern |
    |---|---|
    | `div.<name>` only | plain — every paragraph in that style |
-   | `div.<name>.label` | labelled — `- [LABEL] description` comes out as description, tab, label at a tab stop. Evidence references. |
+   | `div.<name>.label` | labelled — `- [LABEL] description` comes out as description on the left, label on the right. Evidence references. |
    | `div.<name>.field` | field — `- [LABEL] value` comes out as tab, label, tab, value. Registry forms and party blocks: label column left, rich value beside it. |
    | `div.<name>.amount` | amount — a right-aligned amount column; `.total` and `.total.amount` style the total row, `.words` the spelled-out sum (needs the theme's `formats.amount_words`) |
    | `div.<name>.line` | ruled — a signature or entry line |
@@ -221,11 +221,13 @@ prologue/epilogue. Notes that bite:
 
 - The block rendering patterns all lean on tab stops, and the stops live in
   the theme:
-  - **labelled** (`div.<name>.label`): give the block style a right stop and
-    the label lands there. It only does so if the description fits before it
-    — a description that wraps past the stop swallows the tab and the label
-    runs on inline. Keep those descriptions to one line, and say so in the
-    block's `description:` so the author is told rather than surprised.
+  - **labelled** (`div.<name>.label`): give the block style two stops, left then
+    right, to set the boundary between the description and label and the
+    label's right edge. For example, `{pos: 90mm, align: left}` and
+    `{pos: end-5mm, align: right}`. The borderless rows keep both texts in
+    their columns, with the label beside the last line of the description.
+    A single right stop still emits a tabbed paragraph, suitable only when
+    the description and label fit on one line.
   - **amount** (`div.<name>.amount`): two stops, one left for the currency
     and one right for the figure, so a column of prices aligns on the
     decimal. `.total` styles the row marked `=`; a character style under

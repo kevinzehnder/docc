@@ -109,7 +109,7 @@ the pattern is a consequence of the style map, not something the block declares:
 | `div.<name>.line` | ruled rendering; styles the rule |
 | `div.<name>.pair` | with `{.pair}` on the block (`::: unterschriften {.pair}`): two list items to a row — a row of rules in this style, the names beneath. An odd last item gets a row of its own, on the left |
 | `div.<name>.pair.name` | the names row of `{.pair}` rendering; unmapped, it takes the block's style |
-| `div.<name>.label` | labelled rendering; styles the tabbed label |
+| `div.<name>.label` | labelled rendering; styles the right-aligned label |
 | `div.<name>.field` | field rendering — label first, then the value; styles the label column |
 
 Map exactly one of `.amount`, `.line`, `.label` and `.field` per block. They are

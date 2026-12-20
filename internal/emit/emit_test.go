@@ -700,6 +700,76 @@ func TestLabelledDivMovesEvidenceLabelToRightTab(t *testing.T) {
 	}
 }
 
+func TestLabelledDivWrapsEvidenceInTwoColumns(t *testing.T) {
+	const source = "---\nx: 1\n---\n\n::: evidence\n" +
+		"- [Exhibit 1] **Contract** and the full record of its attachments\n" +
+		"- [Long, free-form reference] Report\n:::\n"
+	f, ds := parse.Parse("t.md", []byte(source))
+	if ds.HasErrors() {
+		t.Fatalf("parse: %+v", ds)
+	}
+	th := testTheme()
+	st := th.Styles["Evidence"]
+	left, err := theme.ParseLength("90mm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := theme.ParseLength("141mm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Tabs = []theme.Tab{{Pos: left, Align: "left"}, {Pos: right, Align: "right"}}
+	st.LabelledHeader = &theme.LabelledHeader{Text: "Evidence:", Style: "Standard"}
+	th.Styles["Evidence"] = st
+	doc, err := Build(ir.Build(f, "test", nil), testSchema(), th, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Body) != 1 {
+		t.Fatalf("got %d body blocks, want one evidence table", len(doc.Body))
+	}
+	table, ok := doc.Body[0].(docx.Table)
+	if !ok {
+		t.Fatalf("body block is %T, want table", doc.Body[0])
+	}
+	if len(table.Widths) != 2 || table.Widths[0] != docx.Mm(90) || table.Widths[0]+table.Widths[1] != docx.Mm(141) {
+		t.Fatalf("column widths = %v", table.Widths)
+	}
+	if len(table.Rows) != 3 {
+		t.Fatalf("got %d rows, want header and two items", len(table.Rows))
+	}
+	hdr := table.Rows[0]
+	if len(hdr.Cells) != 1 || hdr.Cells[0].Span != 2 {
+		t.Fatal("the heading must span both columns")
+	}
+	p := hdr.Cells[0].Blocks[0].(docx.Paragraph)
+	if p.Props.Numbering != nil || p.Props.KeepNext != docx.ToggleOn || runText(p.Runs[0]) != "Evidence:" {
+		t.Errorf("want an unnumbered title kept with the first row, got %+v", p)
+	}
+	for i, want := range []string{"Exhibit 1", "Long, free-form reference"} {
+		row := table.Rows[i+1]
+		if len(row.Cells) != 2 {
+			t.Fatalf("row %d has %d cells, want two", i, len(row.Cells))
+		}
+		description := row.Cells[0].Blocks[0].(docx.Paragraph)
+		label := row.Cells[1].Blocks[0].(docx.Paragraph)
+		if description.Props.Numbering == nil || label.Props.Numbering != nil {
+			t.Errorf("row %d: only the description should carry a bullet", i)
+		}
+		if label.Props.Align != docx.AlignRight || row.Cells[1].VAlign != docx.VAlignBottom ||
+			runText(label.Runs[0]) != want || label.Runs[0].Props.Style != "EvidenceLabel" {
+			t.Errorf("row %d: reference cell = %+v", i, row.Cells[1])
+		}
+	}
+	bodyXML := xml(t, doc)
+	if strings.Contains(bodyXML, "<w:tab/>") {
+		t.Fatal("evidence columns must not rely on a tab run")
+	}
+	if !strings.Contains(bodyXML, "<w:b/>") {
+		t.Error("formatted text in the description lost its emphasis")
+	}
+}
+
 // The form pattern: label left, value right, and no list marker. It is the
 // labelled pattern with the emission order reversed, which is what a registry
 // form needs and what furniture could only fake.

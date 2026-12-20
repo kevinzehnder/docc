@@ -44,8 +44,12 @@ func InertFurnitureFlags(th *theme.Theme) []string {
 		out = append(out, fmt.Sprintf("%s line %d (%s): %s — %s", region, i+1, style, why, fix))
 	}
 
-	inspect := func(region string, lines []theme.Line) {
+	var inspect func(string, []theme.Line)
+	inspect = func(region string, lines []theme.Line) {
 		for i, line := range lines {
+			for j, column := range line.Columns {
+				inspect(fmt.Sprintf("%s line %d column %d", region, i+1, j+1), column.Lines)
+			}
 			if line.OmitIfEmpty != nil {
 				if why := inertLineReason(line); why != "" {
 					report(region, i, line, why,

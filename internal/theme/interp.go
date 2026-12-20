@@ -305,7 +305,8 @@ func (t *Theme) FieldRefs() []FieldRef {
 	seen := map[FieldRef]bool{}
 	var out []FieldRef
 
-	collect := func(region string, lines []Line) {
+	var collect func(string, []Line)
+	collect = func(region string, lines []Line) {
 		add := func(path string) {
 			ref := FieldRef{Path: path, Region: region}
 			if path == "" || seen[ref] {
@@ -317,6 +318,9 @@ func (t *Theme) FieldRefs() []FieldRef {
 		for _, l := range lines {
 			add(l.Repeat)
 			add(l.IfNonempty)
+			for _, column := range l.Columns {
+				collect(region, column.Lines)
+			}
 			for _, text := range l.texts() {
 				for _, m := range fieldRe.FindAllStringSubmatch(text, -1) {
 					path := strings.TrimSpace(m[1])

@@ -156,6 +156,8 @@ type Style struct {
 	Indent  Indent   `yaml:"indent"`
 	Tabs    []Tab    `yaml:"tabs"`
 	Borders *Borders `yaml:"borders"`
+	// LabelledHeader is the merged first row of a two-column labelled block.
+	LabelledHeader *LabelledHeader `yaml:"labelled_header"`
 	// OutlineLevel sets the heading depth for the navigation pane and PDF
 	// bookmarks. 1 is the top level; omit for body text.
 	OutlineLevel int `yaml:"outline_level"`
@@ -180,6 +182,12 @@ type Style struct {
 	SuppressAutoHyphens *bool  `yaml:"suppress_auto_hyphens"`
 	Shading             string `yaml:"shading"`
 	UIPriority          int    `yaml:"ui_priority"`
+}
+
+// LabelledHeader supplies a literal title and a paragraph style for it.
+type LabelledHeader struct {
+	Text  string `yaml:"text"`
+	Style string `yaml:"style"`
 }
 
 // Spacing is vertical paragraph spacing.
@@ -334,6 +342,9 @@ type Line struct {
 	// party entry is a bold name, a tab, the role in normal weight, then the
 	// address a size smaller. When set, Text is ignored.
 	Runs []LineRun `yaml:"runs"`
+	// Columns makes this prologue or epilogue entry a single borderless row
+	// rather than a paragraph. Each cell wraps its own furniture lines.
+	Columns []LineColumn `yaml:"columns"`
 	// Frame positions this line as a floating frame. This is how the address
 	// block reaches the envelope window without a text box.
 	//
@@ -373,6 +384,13 @@ type Line struct {
 	SectionBreak bool `yaml:"section_break"`
 	// Tab inserts a tab before the text, for a right-aligned date line.
 	Tabs []Tab `yaml:"tabs"`
+}
+
+// LineColumn is a fixed-width cell of a furniture row.
+type LineColumn struct {
+	Width       Length `yaml:"width"`
+	PaddingLeft Length `yaml:"padding_left"`
+	Lines       []Line `yaml:"lines"`
 }
 
 // LineRun is one formatting span within a furniture line.

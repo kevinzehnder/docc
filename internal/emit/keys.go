@@ -86,7 +86,7 @@ var blockSuffixes = []struct{ suffix, purpose, fallback, pattern string }{
 	{".line", "selects ruled rendering; styles the rule", "", "ruled"},
 	{".pair", "styles the rule row when the block carries `{.pair}`: two signatories to a row, the names beneath", "", ""},
 	{".pair.name", "styles the names row of `{.pair}` rendering; falls back to the block's style", "", ""},
-	{".label", "selects labelled rendering; styles the tabbed label", "", "labelled"},
+	{".label", "selects labelled rendering; styles the right-aligned label", "", "labelled"},
 	{".field", "selects field rendering — label first, then the value; styles the label column", "", "field"},
 	{".total", "styles the total row of amount rendering", "", ""},
 	{".total.amount", "styles the amount cell of that total row", "", ""},

@@ -137,6 +137,12 @@ func Validate(sc *schema.Schema, th *theme.Theme) error {
 	if err := validateFrames(th); err != nil {
 		errs = append(errs, err)
 	}
+	if err := validateFurnitureColumns(th); err != nil {
+		errs = append(errs, err)
+	}
+	if err := validateLabelledHeaders(th); err != nil {
+		errs = append(errs, err)
+	}
 	return errors.Join(errs...)
 }
 
@@ -1122,17 +1128,23 @@ func (e *emitter) div(d ir.Div, out *[]docx.Block, depth int) {
 	}
 }
 
-// labelledDiv renders a labelled list item as its description, a right-aligned
-// tab, then its source label. The source keeps the label first in square
-// brackets because that makes the schema rule and cross-reference unambiguous;
-// the page uses the more readable description-first order.
+// labelledDiv renders a labelled list item as its description followed by its
+// right-aligned source label. Two stops (left, right) give the two texts their
+// own columns; a single stop keeps the original tabbed paragraph. The source
+// keeps the label first in brackets for validation and cross-references.
 //
 // A schema opts into this rendering by mapping div.<name>.label to a character
 // style. Other divs retain the ordinary markdown rendering above.
 func (e *emitter) labelledDiv(d ir.Div, out *[]docx.Block, depth int, style, labelStyle string) {
+	var header *docx.Paragraph
+	if h := e.theme.Styles[style].LabelledHeader; h != nil {
+		p := docx.P(h.Style, h.Text)
+		p.Props.KeepNext = docx.ToggleOn
+		header = &p
+	}
 	for _, block := range d.Blocks {
 		if list, ok := block.(ir.List); ok && !list.Ordered {
-			e.labelledList(list, out, depth, style, labelStyle)
+			e.labelledList(list, out, depth, style, labelStyle, &header)
 			continue
 		}
 
@@ -1690,31 +1702,57 @@ func splitAmount(amount string) (currency, figure string) {
 	return strings.TrimSpace(amount[:i]), strings.TrimSpace(amount[i+1:])
 }
 
-func (e *emitter) labelledList(list ir.List, out *[]docx.Block, depth int, style, labelStyle string) {
+func (e *emitter) labelledList(list ir.List, out *[]docx.Block, depth int, style, labelStyle string, header **docx.Paragraph) {
 	numID := e.numID("bullet_list", list)
+	table := docx.Table{Widths: e.labelledColumnWidths(style)}
+	flush := func() {
+		if len(table.Rows) == 0 {
+			return
+		}
+		// Cell paragraphs never see the adjacent rows' paragraph styles, so
+		// contextual spacing does not compact them as it does a tabbed list.
+		for i, row := range table.Rows {
+			for _, cell := range row.Cells {
+				p := cell.Blocks[0].(docx.Paragraph)
+				p.Props.Spacing.ExplicitBefore = i > 0 || *header != nil
+				p.Props.Spacing.ExplicitAfter = i < len(table.Rows)-1
+				cell.Blocks[0] = p
+			}
+		}
+		if *header != nil {
+			row := docx.TableRow{CantSplit: true, Cells: []docx.TableCell{{
+				Span:    len(table.Widths),
+				Blocks:  []docx.Block{**header},
+				Margins: &docx.CellMargins{},
+			}}}
+			table.Rows = append([]docx.TableRow{row}, table.Rows...)
+			*header = nil
+		}
+		*out = append(*out, table)
+		table.Rows = nil
+	}
 	for _, item := range list.Items {
 		first := true
 		for _, block := range item.Blocks {
 			if para, ok := block.(ir.Para); ok && first {
 				if label, description, labelled := splitEvidenceLabel(para.Inlines); labelled {
-					runs := e.runs(description, docx.RunProps{})
-					runs = append(runs, docx.Run{Items: []docx.Inline{docx.Tab{}}})
-					runs = append(runs, docx.Run{
-						Props: docx.RunProps{Style: labelStyle},
-						Items: []docx.Inline{docx.Text(label)},
-					})
-					*out = append(*out, docx.Paragraph{
-						Props: docx.ParaProps{
-							Style:     style,
-							Numbering: &docx.NumRef{ID: numID, Level: depth},
-						},
-						Runs: runs,
-					})
+					p := docx.Paragraph{
+						Props: docx.ParaProps{Style: style, Numbering: &docx.NumRef{ID: numID, Level: depth}},
+						Runs:  e.runs(description, docx.RunProps{}),
+					}
+					ref := docx.Run{Props: docx.RunProps{Style: labelStyle}, Items: []docx.Inline{docx.Text(label)}}
+					if len(table.Widths) > 0 {
+						table.Rows = append(table.Rows, labelledRow(p, ref))
+					} else {
+						p.Runs = append(p.Runs, docx.Run{Items: []docx.Inline{docx.Tab{}}}, ref)
+						*out = append(*out, p)
+					}
 					first = false
 					continue
 				}
 			}
 
+			flush()
 			var inner []docx.Block
 			e.blockTo(block, &inner, depth)
 			for _, blk := range inner {
@@ -1732,6 +1770,60 @@ func (e *emitter) labelledList(list ir.List, out *[]docx.Block, depth int, style
 			}
 		}
 	}
+	flush()
+}
+
+func validateLabelledHeaders(th *theme.Theme) error {
+	var errs []error
+	e := emitter{theme: th}
+	for _, id := range sortedKeys(th.Styles) {
+		h := th.Styles[id].LabelledHeader
+		if h == nil {
+			continue
+		}
+		st, ok := th.Styles[h.Style]
+		if strings.TrimSpace(h.Text) == "" || !ok || (st.Type != "" && st.Type != "paragraph") {
+			errs = append(errs, fmt.Errorf("theme %q: style %q labelled_header needs text and a known paragraph style", th.Name, id))
+		}
+		if len(e.labelledColumnWidths(id)) == 0 {
+			errs = append(errs, fmt.Errorf("theme %q: style %q labelled_header needs valid left and right column stops", th.Name, id))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// labelGap gives long, wrapping source labels some clearance from the prose.
+var labelGap = docx.Mm(4)
+
+func (e *emitter) labelledColumnWidths(style string) []docx.Twips {
+	stops := e.tabStops(style)
+	if len(stops) != 2 || stops[0].Align != "left" || stops[1].Align != "right" {
+		return nil
+	}
+	width := e.theme.Page.TextWidth()
+	split, end := stops[0].Twips(width), stops[1].Twips(width)
+	if split <= 0 || end > width || end-split <= labelGap {
+		return nil
+	}
+	return []docx.Twips{split, end - split}
+}
+
+func labelledRow(p docx.Paragraph, ref docx.Run) docx.TableRow {
+	label := docx.Paragraph{
+		Props: docx.ParaProps{
+			Style: p.Props.Style,
+			Align: docx.AlignRight,
+			Indent: docx.Indent{
+				ExplicitLeft:    true,
+				ExplicitHanging: true,
+			},
+		},
+		Runs: []docx.Run{ref},
+	}
+	return docx.TableRow{CantSplit: true, Cells: []docx.TableCell{
+		{Blocks: []docx.Block{p}, Margins: &docx.CellMargins{}},
+		{Blocks: []docx.Block{label}, VAlign: docx.VAlignBottom, Margins: &docx.CellMargins{Left: labelGap}},
+	}}
 }
 
 // splitEvidenceLabel separates the leading [label] from an evidence item's
@@ -1941,6 +2033,12 @@ func (e *emitter) buildFurniture(lines []theme.Line, out *[]docx.Block) error {
 
 	for _, line := range lines {
 		if line.IfNonempty != "" && !metaNonempty(e.meta, line.IfNonempty) {
+			continue
+		}
+		if len(line.Columns) > 0 {
+			if err := e.furnitureColumns(line.Columns, out); err != nil {
+				return err
+			}
 			continue
 		}
 		numID := numIDFor(line.Numbering)

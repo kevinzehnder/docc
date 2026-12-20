@@ -253,6 +253,7 @@ styles:
 | `align` | string | `left`, `center` (or `centre`), `right`, `justify` (or `both`). Omitting it inherits from `based_on`; writing `left` overrides an inherited justification. |
 | `spacing` | map | `before`, `after` (lengths) and `line` (line height). |
 | `indent` | map | `left`, `right`, `first_line`, `hanging`, all lengths. |
+| `labelled_header` | map | Optional merged first row of a two-column labelled block: literal `text` and a paragraph `style`. Set it on the style mapped by `div.<name>`. It prints once per block, only when a labelled row is emitted. |
 | `tabs` | list | Tab stops: `pos` (a length from the left margin, or `end` for the right margin and `half` for the middle of the text column, optionally shifted: `half-5mm`, `end-10mm`), `align` (`left`, `center`, `right`, `decimal`), `leader` (`dot`, `hyphen`, `underscore`). `end` and `half` are measured on the body's text column (`continuation_margins` when set), so a signature line drawn with `{ pos: end, align: right, leader: dot }` reaches the right margin in every theme that inherits it. |
 | `borders` | map | `top`, `bottom`, `left`, `right`, each with `style` (`none`, `single`, `double`, `dotted`, `dashed`), `width` (points), `space` (length), `color`. A bottom border alone is how a rule is drawn under a letterhead. |
 | `shading` | colour | Background fill. |
@@ -350,6 +351,7 @@ whose numbering restarts at a section break still counts to the end.
 | `style` | string | — | A style id from `styles:`. |
 | `text` | string | — | The paragraph's text, with `{{ }}` interpolation. Ignored when `runs` is set. |
 | `runs` | list | — | A paragraph whose formatting changes partway through. See below. |
+| `columns` | list | — | One fixed-width, borderless row in the prologue or epilogue. Each cell sets `width`, optional `padding_left`, and `lines` of styled text or runs. |
 | `frame` | map | — | Places **this line** at a fixed position, out of the text flow. See [Frames](#frames). |
 | `image` | map | — | A picture: `path` (relative to the theme file), `width`, `height`, `alt`. |
 | `repeat` | string | — | A list field, emitting one paragraph per element. Inside the text, `{{ item }}` is the element. |
@@ -359,6 +361,29 @@ whose numbering restarts at a section break still counts to the end.
 | `page_break` | bool | `false` | Starts a new page before this line. |
 | `section_break` | bool | `false` | Ends the section after this line and starts the next on a new page. This is what activates `page.continuation_margins`. |
 | `tabs` | list | — | Tab stops for this line, e.g. a right-aligned date. |
+
+### `columns`
+
+Use columns when two pieces of furniture must wrap independently, such as a
+party name and its role. A row stays together on a page and may have an outer
+`if_nonempty`. Cell lines support `style`, `text`, `runs`, `if_nonempty`, and
+`omit_if_empty`; they are ordinary paragraphs, not nested rows or page breaks.
+
+```yaml
+prologue:
+  - columns:
+      - width: 101mm
+        lines:
+          - { style: PartyName, text: "{{ party.name }}" }
+          - { style: PartyDetail, text: "{{ party.street }}" }
+      - width: 49mm
+        padding_left: 5mm
+        lines:
+          - { style: PartyRole, text: "{{ party.role }}" }
+```
+
+Set `align: right` on `PartyRole` to align the role to the right edge of its
+cell. The sum of the column widths must fit in the section's text area.
 
 ### `runs`
 
